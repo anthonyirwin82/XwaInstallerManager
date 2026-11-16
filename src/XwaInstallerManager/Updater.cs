@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using XwaInstallerLibCore;
+using XwaInstallerLibCore.IO;
 using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerManager;
@@ -32,7 +33,7 @@ internal static class Updater
 
         foreach (string item in EnumerateBackups(directory))
         {
-            TryDelete(item);
+            FileSystemSafe.TryDeleteFile(item);
         }
     }
 
@@ -51,8 +52,8 @@ internal static class Updater
         string zipPath = Path.Combine(Path.GetTempPath(), "XwaInstallerManager-update.zip");
         string stagingPath = Path.Combine(Path.GetTempPath(), "XwaInstallerManager-update");
 
-        TryDelete(zipPath);
-        TryDeleteDirectory(stagingPath);
+        FileSystemSafe.TryDeleteFile(zipPath);
+        FileSystemSafe.TryDeleteDirectory(stagingPath);
 
         try
         {
@@ -84,8 +85,8 @@ internal static class Updater
         }
         finally
         {
-            TryDelete(zipPath);
-            TryDeleteDirectory(stagingPath);
+            FileSystemSafe.TryDeleteFile(zipPath);
+            FileSystemSafe.TryDeleteDirectory(stagingPath);
         }
 
         Restart();
@@ -142,7 +143,7 @@ internal static class Updater
                     // move it aside and write the new one.
                     string backup = destination + BackupSuffix;
 
-                    TryDelete(backup);
+                    FileSystemSafe.TryDeleteFile(backup);
                     File.Move(destination, backup);
                     File.Copy(source, destination, true);
                 }
@@ -155,7 +156,7 @@ internal static class Updater
             // Keep the executable bit on Linux/macOS.
             if (!PlatformInfo.IsWindows)
             {
-                EnsureExecutable(destination);
+                ExecutableFiles.MakeExecutable(destination);
             }
         }
     }
@@ -180,30 +181,8 @@ internal static class Updater
 
             if (!PlatformInfo.IsWindows)
             {
-                EnsureExecutable(target);
+                ExecutableFiles.MakeExecutable(target);
             }
-        }
-    }
-
-    private static void EnsureExecutable(string path)
-    {
-        // Unix file modes do not exist on Windows.
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        try
-        {
-            UnixFileMode mode = File.GetUnixFileMode(path);
-
-            mode |= UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-
-            File.SetUnixFileMode(path, mode);
-        }
-        catch
-        {
-            // Best effort.
         }
     }
 
@@ -268,35 +247,5 @@ internal static class Updater
 
         Process.Start(path, arguments);
         Environment.Exit(0);
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // Best effort.
-        }
-    }
-
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, true);
-            }
-        }
-        catch
-        {
-            // Best effort.
-        }
     }
 }

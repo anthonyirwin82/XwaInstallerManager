@@ -1,3 +1,4 @@
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -102,6 +103,69 @@ public class UiSmokeTests
         Assert.False(closeVisible, "Close button should be hidden while running.");
         Assert.False(indeterminateAfter, "Progress bar should stop being indeterminate.");
         Assert.True(closeVisibleAfter, "Close button should appear when complete.");
+    }
+
+    [AvaloniaFact]
+    public void ConsoleWindow_RendersInstallerLogEntries()
+    {
+        var window = new XwaInstallerLibCore.ConsoleWindow();
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        window.LogAddText("plain line");
+        window.LogAddProgress("Archive", 1, 4);
+        Dispatcher.UIThread.RunJobs();
+
+        var list = window.FindControl<ListBox>("logList");
+        var texts = list?.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList() ?? new List<string?>();
+
+        var entries = window.Log.Entries.ToList();
+
+        window.Close();
+
+        Assert.NotNull(list);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("plain line", entries[0].Text);
+        Assert.Contains(entries, e => e is XwaInstallerLibCore.InstallerLogProgress p
+            && p.Position == 1
+            && p.Count == 4
+            && p.PercentText.StartsWith("25.0 %"));
+    }
+
+    [AvaloniaFact]
+    public void WizardWindow_ConstructsAndBuildsFolderSelection()
+    {
+        var window = new XwaInstallerLibCore.WizardWindow();
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        window.FolderText = Path.Combine(Path.GetTempPath(), "not-a-real-xwa-dir-" + Guid.NewGuid().ToString("N"));
+        Dispatcher.UIThread.RunJobs();
+
+        string? error = window.DestinationFolder.Error;
+        bool canContinue = window.DestinationFolder.CanSelectNextPage;
+
+        window.Close();
+
+        Assert.False(string.IsNullOrEmpty(error));
+        Assert.False(canContinue);
+    }
+
+    [AvaloniaFact]
+    public void ConsoleWindow_XamlDataTemplatesCompileAndResolve()
+    {
+        var window = new XwaInstallerLibCore.ConsoleWindow();
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // Forces the compiled XAML for this window (including its DataTemplates) to load.
+        var templates = window.DataTemplates.ToList();
+        var list = window.FindControl<ListBox>("logList");
+
+        window.Close();
+
+        Assert.Equal(2, templates.Count);
+        Assert.NotNull(list);
     }
 
     [AvaloniaFact]

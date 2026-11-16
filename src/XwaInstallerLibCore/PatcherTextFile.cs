@@ -1,22 +1,11 @@
 using System.Text;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerLibCore;
 
 internal class PatcherTextFile
 {
-    private static readonly Encoding _encoding = GetEncoding(1252);
-
-    private static Encoding GetEncoding(int codePage)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(codePage);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
-    }
+    private static readonly Encoding _encoding = Encodings.Windows1252;
 
     private readonly string _filename;
     private readonly List<string> _lines;

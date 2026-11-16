@@ -1,23 +1,20 @@
-using System.Text;
 using System.Text.RegularExpressions;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerLibCore;
 
+/// <summary>
+/// Evaluates the setup requirements a package declares before installing.
+/// </summary>
+/// <remarks>
+/// All the "read the lines, then check any/all of them" methods reduce to one
+/// shape: pick a predicate (equality or regex), pick all-or-any, and optionally
+/// negate. The table below is the only place that mapping lives.
+/// </remarks>
 public static class SetupRequirementExtensions
 {
-    private static readonly Encoding _encoding = GetEncoding(1252);
-
-    private static Encoding GetEncoding(int codePage)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(codePage);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
-    }
+    private const RegexOptions RegexOptionsIgnoreCase =
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     public static bool IsValid(this SetupRequirement requirement, string folder)
     {
@@ -30,14 +27,14 @@ public static class SetupRequirementExtensions
         {
             SetupRequirementMethod.FileMustExist => CheckFileMustExist(requirement, folder),
             SetupRequirementMethod.FileMustNotExist => CheckFileMustNotExist(requirement, folder),
-            SetupRequirementMethod.AllLinesMustExist => CheckAllLinesMustExist(requirement, folder),
-            SetupRequirementMethod.AllLinesMustNotExist => CheckAllLinesMustNotExist(requirement, folder),
-            SetupRequirementMethod.OneLineMustExist => CheckOneLineMustExist(requirement, folder),
-            SetupRequirementMethod.OneLineMustNotExist => CheckOneLineMustNotExist(requirement, folder),
-            SetupRequirementMethod.AllLinesMustMatch => CheckAllLinesMustMatch(requirement, folder),
-            SetupRequirementMethod.AllLinesMustNotMatch => CheckAllLinesMustNotMatch(requirement, folder),
-            SetupRequirementMethod.OneLineMustMatch => CheckOneLineMustMatch(requirement, folder),
-            SetupRequirementMethod.OneLineMustNotMatch => CheckOneLineMustNotMatch(requirement, folder),
+            SetupRequirementMethod.AllLinesMustExist => CheckLines(requirement, folder, LineMatch.Exact, LineQuantifier.All, negate: false),
+            SetupRequirementMethod.AllLinesMustNotExist => CheckLines(requirement, folder, LineMatch.Exact, LineQuantifier.All, negate: true),
+            SetupRequirementMethod.OneLineMustExist => CheckLines(requirement, folder, LineMatch.Exact, LineQuantifier.Any, negate: false),
+            SetupRequirementMethod.OneLineMustNotExist => CheckLines(requirement, folder, LineMatch.Exact, LineQuantifier.Any, negate: true),
+            SetupRequirementMethod.AllLinesMustMatch => CheckLines(requirement, folder, LineMatch.Regex, LineQuantifier.All, negate: false),
+            SetupRequirementMethod.AllLinesMustNotMatch => CheckLines(requirement, folder, LineMatch.Regex, LineQuantifier.All, negate: true),
+            SetupRequirementMethod.OneLineMustMatch => CheckLines(requirement, folder, LineMatch.Regex, LineQuantifier.Any, negate: false),
+            SetupRequirementMethod.OneLineMustNotMatch => CheckLines(requirement, folder, LineMatch.Regex, LineQuantifier.Any, negate: true),
             _ => false
         };
     }
@@ -52,7 +49,18 @@ public static class SetupRequirementExtensions
         return !File.Exists(Path.Combine(folder, requirement.FileName));
     }
 
-    private static bool CheckAllLinesMustExist(SetupRequirement requirement, string folder)
+    /// <summary>
+    /// Reads <see cref="SetupRequirement.FileName"/> and applies the requested
+    /// predicate. A missing or empty file counts as "no lines", which makes a
+    /// positive check fail and a negated check pass — the same behaviour the ten
+    /// hand-written copies had.
+    /// </summary>
+    private static bool CheckLines(
+        SetupRequirement requirement,
+        string folder,
+        LineMatch match,
+        LineQuantifier quantifier,
+        bool negate)
     {
         if (requirement.Parameters.Count == 0)
         {
@@ -60,355 +68,46 @@ public static class SetupRequirementExtensions
         }
 
         string path = Path.Combine(folder, requirement.FileName);
+        string[] lines = File.Exists(path) ? File.ReadAllLines(path, Encodings.Windows1252) : Array.Empty<string>();
 
-        if (!File.Exists(path))
-        {
-            return false;
-        }
+        bool matched = quantifier == LineQuantifier.All
+            ? requirement.Parameters.All(parameter => AnyLineMatches(lines, parameter, match))
+            : requirement.Parameters.Any(parameter => AnyLineMatches(lines, parameter, match));
 
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return false;
-        }
-
-        bool result = true;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            if (!array.Contains(parameter, StringComparer.OrdinalIgnoreCase))
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
+        return negate ? !matched : matched;
     }
 
-    private static bool CheckAllLinesMustNotExist(SetupRequirement requirement, string folder)
+    private static bool AnyLineMatches(string[] lines, string parameter, LineMatch match)
     {
-        if (requirement.Parameters.Count == 0)
+        if (match == LineMatch.Exact)
         {
-            return true;
+            return lines.Contains(parameter, StringComparer.OrdinalIgnoreCase);
         }
 
-        string path = Path.Combine(folder, requirement.FileName);
+        Regex regex;
 
-        if (!File.Exists(path))
+        try
         {
-            return true;
+            regex = new Regex(parameter, RegexOptionsIgnoreCase);
         }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
+        catch
         {
-            return true;
-        }
-
-        bool result = true;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            if (array.Contains(parameter, StringComparer.OrdinalIgnoreCase))
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    private static bool CheckOneLineMustExist(SetupRequirement requirement, string folder)
-    {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
+            // An invalid pattern never matches.
             return false;
         }
 
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return false;
-        }
-
-        bool result = false;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            if (array.Contains(parameter, StringComparer.OrdinalIgnoreCase))
-            {
-                result = true;
-                break;
-            }
-        }
-
-        return result;
+        return lines.Any(regex.IsMatch);
     }
 
-    private static bool CheckOneLineMustNotExist(SetupRequirement requirement, string folder)
+    private enum LineMatch
     {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
-            return true;
-        }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return true;
-        }
-
-        bool result = false;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            if (!array.Contains(parameter, StringComparer.OrdinalIgnoreCase))
-            {
-                result = true;
-                break;
-            }
-        }
-
-        return result;
+        Exact,
+        Regex
     }
 
-    private static bool CheckAllLinesMustMatch(SetupRequirement requirement, string folder)
+    private enum LineQuantifier
     {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return false;
-        }
-
-        bool result = true;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            try
-            {
-                var regex = new Regex(parameter, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                bool flag = false;
-
-                foreach (string input in array)
-                {
-                    if (regex.IsMatch(input))
-                    {
-                        flag = true;
-                        break;
-                    }
-                }
-
-                if (!flag)
-                {
-                    result = false;
-                    break;
-                }
-            }
-            catch
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    private static bool CheckAllLinesMustNotMatch(SetupRequirement requirement, string folder)
-    {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
-            return true;
-        }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return true;
-        }
-
-        bool result = true;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            try
-            {
-                var regex = new Regex(parameter, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                bool flag = false;
-
-                foreach (string input in array)
-                {
-                    if (regex.IsMatch(input))
-                    {
-                        flag = true;
-                        break;
-                    }
-                }
-
-                if (flag)
-                {
-                    result = false;
-                    break;
-                }
-            }
-            catch
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    private static bool CheckOneLineMustMatch(SetupRequirement requirement, string folder)
-    {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return false;
-        }
-
-        bool result = false;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            try
-            {
-                var regex = new Regex(parameter, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                bool flag = false;
-
-                foreach (string input in array)
-                {
-                    if (regex.IsMatch(input))
-                    {
-                        flag = true;
-                        break;
-                    }
-                }
-
-                if (flag)
-                {
-                    result = true;
-                    break;
-                }
-            }
-            catch
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    private static bool CheckOneLineMustNotMatch(SetupRequirement requirement, string folder)
-    {
-        if (requirement.Parameters.Count == 0)
-        {
-            return true;
-        }
-
-        string path = Path.Combine(folder, requirement.FileName);
-
-        if (!File.Exists(path))
-        {
-            return true;
-        }
-
-        string[] array = File.ReadAllLines(path, _encoding);
-
-        if (array.Length == 0)
-        {
-            return true;
-        }
-
-        bool result = false;
-
-        foreach (string parameter in requirement.Parameters)
-        {
-            try
-            {
-                var regex = new Regex(parameter, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                bool flag = false;
-
-                foreach (string input in array)
-                {
-                    if (regex.IsMatch(input))
-                    {
-                        flag = true;
-                        break;
-                    }
-                }
-
-                if (flag)
-                {
-                    result = true;
-                    break;
-                }
-            }
-            catch
-            {
-                result = false;
-                break;
-            }
-        }
-
-        return result;
+        All,
+        Any
     }
 }

@@ -10,6 +10,22 @@
         Width="800" Height="600"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True">
+    <Window.DataTemplates>
+        <!-- Progress row: label on the left, percentage on the right, bar between. -->
+        <DataTemplate DataType="local:InstallerLogProgress">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Text, StringFormat='{}{0}:'}"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText, StringFormat=' {0}'}"/>
+                <ProgressBar Value="{Binding Position}" Minimum="0" Maximum="{Binding Count}" Margin="5,0,5,0"/>
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- Plain text row. -->
+        <DataTemplate DataType="local:InstallerLogText">
+            <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+        </DataTemplate>
+    </Window.DataTemplates>
+
     <Grid RowDefinitions="*,Auto">
         <!-- Busy overlay (initialising step) -->
         <Panel Name="busyPanel" Grid.RowSpan="2" Background="#CC000000" IsVisible="True">
@@ -27,13 +43,7 @@
             </StackPanel>
 
             <Border Grid.Row="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="4">
-                <ListBox Name="logList" Background="Transparent" BorderThickness="0">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <ContentPresenter Content="{Binding}"/>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <ListBox Name="logList" Background="Transparent" BorderThickness="0"/>
             </Border>
 
             <TextBlock Name="companyText" Grid.Row="2" Margin="0,10,0,0" Opacity="0.7" HorizontalAlignment="Center"/>

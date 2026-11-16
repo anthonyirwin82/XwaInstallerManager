@@ -1,22 +1,11 @@
 using System.Text;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerLibCore;
 
 public sealed class XwaIniFile
 {
-    private static readonly Encoding _encoding = GetEncoding("iso-8859-1");
-
-    private static Encoding GetEncoding(int codePage)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(codePage);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
-    }
+    private static readonly Encoding _encoding = Encodings.Latin1;
 
     public string BasePath { get; private set; }
 

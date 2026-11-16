@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using XwaInstallerLibCore;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerManager;
 
@@ -184,7 +185,7 @@ internal static class WebClientHelpers
     {
         try
         {
-            return File.Exists(path) ? File.ReadAllText(path, GlobalSettings.Encoding) : null;
+            return File.Exists(path) ? File.ReadAllText(path, Encodings.Latin1) : null;
         }
         catch
         {
@@ -203,7 +204,7 @@ internal static class WebClientHelpers
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(path, contents, GlobalSettings.Encoding);
+            File.WriteAllText(path, contents, Encodings.Latin1);
         }
         catch
         {
@@ -226,7 +227,7 @@ internal static class WebClientHelpers
                     return new CacheMetadata();
                 }
 
-                string[] lines = File.ReadAllLines(path, GlobalSettings.Encoding);
+                string[] lines = File.ReadAllLines(path, Encodings.Latin1);
 
                 return new CacheMetadata
                 {

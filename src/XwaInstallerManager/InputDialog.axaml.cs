@@ -1,6 +1,4 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 
 namespace XwaInstallerManager;
@@ -25,13 +23,11 @@ public partial class InputDialog : Window
         dialog.promptText.Text = prompt;
         dialog.inputBox.PlaceholderText = placeholder;
 
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow is not null)
+        Task? dialogTask = XwaInstallerLibCore.WindowExtensions.ShowDialogOrShowAsync(dialog);
+
+        if (dialogTask is not null)
         {
-            await dialog.ShowDialog(desktop.MainWindow);
-        }
-        else
-        {
-            dialog.Show();
+            await dialogTask;
         }
 
         return dialog._result;

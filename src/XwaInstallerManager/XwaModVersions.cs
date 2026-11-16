@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerManager;
 
@@ -96,15 +97,24 @@ public sealed class XwaModVersions
             return "contains no mods";
         }
 
-        foreach (XwaMod mod in pack.Mods)
+        MergeModsInto(modVersions, pack.Mods);
+
+        return null;
+    }
+
+    /// <summary>
+    /// Appends every mod whose <see cref="XwaMod.ModId"/> is not already present,
+    /// preserving the order of both lists.
+    /// </summary>
+    private static void MergeModsInto(XwaModVersions modVersions, IEnumerable<XwaMod> mods)
+    {
+        foreach (XwaMod mod in mods)
         {
             if (modVersions.Mods.Find(t => string.Equals(t.ModId, mod.ModId, StringComparison.OrdinalIgnoreCase)) is null)
             {
                 modVersions.Mods.Add(mod);
             }
         }
-
-        return null;
     }
 
     /// <summary>
@@ -147,13 +157,7 @@ public sealed class XwaModVersions
             return;
         }
 
-        foreach (XwaMod mod in pack.Mods)
-        {
-            if (modVersions.Mods.Find(t => string.Equals(t.ModId, mod.ModId, StringComparison.OrdinalIgnoreCase)) is null)
-            {
-                modVersions.Mods.Add(mod);
-            }
-        }
+        MergeModsInto(modVersions, pack.Mods);
     }
 
     private static XwaModVersions? LoadCachedDocument(string contentUrl)
@@ -167,7 +171,7 @@ public sealed class XwaModVersions
                 return null;
             }
 
-            string json = File.ReadAllText(cachePath, GlobalSettings.Encoding);
+            string json = File.ReadAllText(cachePath, Encodings.Latin1);
 
             return string.IsNullOrWhiteSpace(json) ? null : JsonConvert.DeserializeObject<XwaModVersions>(json);
         }

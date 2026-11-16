@@ -176,56 +176,18 @@ internal static class Helpers
 
     public static T? ReadJsonFile<T>(string path)
     {
-        if (!FileExists(path))
+        IPackageSource source = PackageSource.FromMainCore();
+
+        if (!source.Exists(path))
         {
             return default;
         }
 
-        Stream stream;
+        string value = source.ReadAllText(path)!;
 
-        if (MainCore.HasPackagePath)
+        return JsonConvert.DeserializeObject<T>(value, new JsonConverter[]
         {
-            stream = MainCore.PackageArchive is null
-                ? File.OpenRead(Path.Combine(MainCore.PackagePath!, path))
-                : MainCore.PackageArchive.OpenEntryByName(path);
-        }
-        else
-        {
-            stream = File.OpenRead(path);
-        }
-
-        try
-        {
-            string value;
-
-            using (var streamReader = new StreamReader(stream))
-            {
-                value = streamReader.ReadToEnd();
-            }
-
-            return JsonConvert.DeserializeObject<T>(value, new JsonConverter[]
-            {
-                new EnumJsonConverter<SetupRequirementMethod>()
-            });
-        }
-        finally
-        {
-            stream.Dispose();
-        }
-    }
-
-    private static bool FileExists(string filename)
-    {
-        if (MainCore.HasPackagePath)
-        {
-            if (MainCore.PackageArchive is not null)
-            {
-                return MainCore.PackageArchive.GetEntryByName(filename) is not null;
-            }
-
-            return File.Exists(Path.Combine(MainCore.PackagePath!, filename));
-        }
-
-        return File.Exists(filename);
+            new EnumJsonConverter<SetupRequirementMethod>()
+        });
     }
 }

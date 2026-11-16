@@ -7,19 +7,7 @@ namespace XwaInstallerLibCore;
 
 public static class XwaSettings
 {
-    private static readonly Encoding _encoding = GetEncoding(1252);
-
-    private static Encoding GetEncoding(int codePage)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(codePage);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
-    }
+    private static readonly Encoding _encoding = Encodings.Windows1252;
 
     private const string XWingSettingsFileName = "xwing_settings.txt";
     private const string TieFighterSettingsFileName = "tie_settings.txt";
@@ -45,16 +33,12 @@ public static class XwaSettings
         88, 45, 87, 105, 110, 103, 32, 87, 105, 110, 57, 53, 0
     };
 
-    private static readonly long _xWingExeMinLength = XWingExeSignatureOffset + _xWingExeSignature.Length;
-
     private const long TieFighterExeSignatureOffset = 990960L;
 
     private static readonly byte[] _tieFighterExeSignature =
     {
         84, 73, 69, 32, 70, 105, 103, 104, 116, 101, 114, 32, 87, 105, 110, 57, 53, 0
     };
-
-    private static readonly long _tieFighterExeMinLength = TieFighterExeSignatureOffset + _tieFighterExeSignature.Length;
 
     private static readonly byte[] _xWingVsTieFighterExeSignature =
     {
@@ -98,31 +82,23 @@ public static class XwaSettings
 
     public static long GetInstallerLength()
     {
-        if (MainCore.HasPackagePath)
+        IPackageSource source = PackageSource.FromMainCore();
+
+        if (source.IsAvailable)
         {
-            if (MainCore.PackageArchive is not null)
+            if (source.Entries is { } entries)
             {
-                long num = 0L;
-
-                foreach (ZipArchiveEntry entry in MainCore.PackageArchive.Entries)
-                {
-                    if (!entry.IsDirectory())
-                    {
-                        num += entry.Length;
-                    }
-                }
-
-                return num;
+                return entries.Where(entry => !entry.IsDirectory()).Sum(entry => entry.Length);
             }
 
-            long num2 = 0L;
+            long folderLength = 0L;
 
             foreach (string item in Directory.EnumerateFiles(MainCore.PackagePath!))
             {
-                num2 += new FileInfo(item).Length;
+                folderLength += new FileInfo(item).Length;
             }
 
-            return num2;
+            return folderLength;
         }
 
         string? installerPath = GetInstallerPath();
@@ -137,53 +113,51 @@ public static class XwaSettings
 
     public static long GetInstallerExtractedLength()
     {
-        long num = 0L;
+        IPackageSource source = PackageSource.FromMainCore();
 
-        if (MainCore.HasPackagePath)
+        if (source.IsAvailable)
         {
-            if (MainCore.PackageArchive is not null)
+            if (source.Entries is { } entries)
             {
-                foreach (ZipArchiveEntry entry in MainCore.PackageArchive.Entries)
-                {
-                    if (!entry.IsDirectory() && entry.FullName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                    {
-                        num += entry.Length;
-                    }
-                }
-
-                return num;
+                return entries
+                    .Where(entry => !entry.IsDirectory() && entry.FullName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    .Sum(entry => entry.Length);
             }
+
+            long folderExtractedLength = 0L;
 
             foreach (string item in Directory.EnumerateFiles(MainCore.PackagePath!, "*.zip"))
             {
                 using ZipArchive zipArchive = ZipFile.OpenRead(item);
 
-                foreach (ZipArchiveEntry entry2 in zipArchive.Entries)
+                foreach (ZipArchiveEntry entry in zipArchive.Entries)
                 {
-                    if (!entry2.IsDirectory())
+                    if (!entry.IsDirectory())
                     {
-                        num += entry2.Length;
+                        folderExtractedLength += entry.Length;
                     }
                 }
             }
 
-            return num;
+            return folderExtractedLength;
         }
 
-        foreach (string item2 in Directory.EnumerateFiles(Directory.GetCurrentDirectory(), "*.zip"))
+        long num = 0L;
+
+        foreach (string item in Directory.EnumerateFiles(Directory.GetCurrentDirectory(), "*.zip"))
         {
-            if (!File.Exists(item2))
+            if (!File.Exists(item))
             {
                 continue;
             }
 
-            using ZipArchive zipArchive2 = ZipFile.OpenRead(item2);
+            using ZipArchive zipArchive = ZipFile.OpenRead(item);
 
-            foreach (ZipArchiveEntry entry3 in zipArchive2.Entries)
+            foreach (ZipArchiveEntry entry in zipArchive.Entries)
             {
-                if (!entry3.IsDirectory())
+                if (!entry.IsDirectory())
                 {
-                    num += entry3.Length;
+                    num += entry.Length;
                 }
             }
         }
@@ -193,34 +167,35 @@ public static class XwaSettings
 
     public static long GetInstallerExtractedLength(List<Tuple<string, string>> selectedPackageItems)
     {
+        IPackageSource source = PackageSource.FromMainCore();
         long num = 0L;
 
-        for (int i = 0; i < selectedPackageItems.Count; i++)
+        foreach (Tuple<string, string> item in selectedPackageItems)
         {
-            string text = selectedPackageItems[i].Item1 + ".zip";
+            string text = item.Item1 + ".zip";
 
-            if (MainCore.PackageArchive is not null)
+            if (source.IsAvailable)
             {
-                ZipArchiveEntry? entryByName = MainCore.PackageArchive.GetEntryByName(text);
+                ZipArchiveEntry? entry = source.Entries is null ? null : source.FindEntry(text);
 
-                if (entryByName is not null)
-                {
-                    num += entryByName.Length;
-                }
-            }
-            else
-            {
-                if (!File.Exists(text))
-                {
-                    continue;
-                }
-
-                using ZipArchive zipArchive = ZipFile.OpenRead(text);
-
-                foreach (ZipArchiveEntry entry in zipArchive.Entries)
+                if (entry is not null)
                 {
                     num += entry.Length;
                 }
+
+                continue;
+            }
+
+            if (!File.Exists(text))
+            {
+                continue;
+            }
+
+            using ZipArchive zipArchive = ZipFile.OpenRead(text);
+
+            foreach (ZipArchiveEntry entry in zipArchive.Entries)
+            {
+                num += entry.Length;
             }
         }
 
@@ -432,55 +407,18 @@ public static class XwaSettings
 
     public static string? ReadXWingDirectorySetting(string xwaDirectory)
     {
-        string[] array = ReadXWingSettings(xwaDirectory);
+        string[] array = ReadCompanionSetting(xwaDirectory, XWingSettingsFileName);
         return array.Length < 1 ? null : array[0];
     }
 
     public static string[] ReadXWingSettings(string xwaDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, XWingSettingsFileName);
-        return File.Exists(path) ? File.ReadAllLines(path, _encoding) : Array.Empty<string>();
-    }
+        => ReadCompanionSetting(xwaDirectory, XWingSettingsFileName);
 
     public static void WriteXWingSettings(string xwaDirectory, string? xwingDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, XWingSettingsFileName);
-        File.WriteAllLines(path, new[] { xwingDirectory ?? string.Empty }, _encoding);
-    }
+        => WriteCompanionSetting(xwaDirectory, XWingSettingsFileName, xwingDirectory);
 
     public static bool IsXWingDirectory(string? directory)
-    {
-        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-        {
-            return false;
-        }
-
-        foreach (string item in EnumerateFilesIgnoringCase(directory, "XWing95.exe"))
-        {
-            if (IsXWingExe(item))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsXWingExe(string filename)
-    {
-        var fileInfo = new FileInfo(filename);
-
-        if (fileInfo.Length < _xWingExeMinLength)
-        {
-            return false;
-        }
-
-        using FileStream fileStream = fileInfo.OpenRead();
-        fileStream.Seek(XWingExeSignatureOffset, SeekOrigin.Begin);
-        byte[] array = new byte[_xWingExeSignature.Length];
-        fileStream.ReadExactly(array, 0, _xWingExeSignature.Length);
-        return array.SequenceEqual(_xWingExeSignature);
-    }
+        => IsGameDirectory(directory, "XWing95.exe", XWingExeSignatureOffset, _xWingExeSignature);
 
     public static bool DoesXWADirectoryReferenceValidTieFighterDirectory(string xwaDirectory)
     {
@@ -490,55 +428,18 @@ public static class XwaSettings
 
     public static string? ReadTieFighterDirectorySetting(string xwaDirectory)
     {
-        string[] array = ReadTieFighterSettings(xwaDirectory);
+        string[] array = ReadCompanionSetting(xwaDirectory, TieFighterSettingsFileName);
         return array.Length < 1 ? null : array[0];
     }
 
     public static string[] ReadTieFighterSettings(string xwaDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, TieFighterSettingsFileName);
-        return File.Exists(path) ? File.ReadAllLines(path, _encoding) : Array.Empty<string>();
-    }
+        => ReadCompanionSetting(xwaDirectory, TieFighterSettingsFileName);
 
     public static void WriteTieFighterSettings(string xwaDirectory, string? tieDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, TieFighterSettingsFileName);
-        File.WriteAllLines(path, new[] { tieDirectory ?? string.Empty }, _encoding);
-    }
+        => WriteCompanionSetting(xwaDirectory, TieFighterSettingsFileName, tieDirectory);
 
     public static bool IsTieFighterDirectory(string? directory)
-    {
-        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-        {
-            return false;
-        }
-
-        foreach (string item in EnumerateFilesIgnoringCase(directory, "Tie95.exe"))
-        {
-            if (IsTieFighterExe(item))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsTieFighterExe(string filename)
-    {
-        var fileInfo = new FileInfo(filename);
-
-        if (fileInfo.Length < _tieFighterExeMinLength)
-        {
-            return false;
-        }
-
-        using FileStream fileStream = fileInfo.OpenRead();
-        fileStream.Seek(TieFighterExeSignatureOffset, SeekOrigin.Begin);
-        byte[] array = new byte[_tieFighterExeSignature.Length];
-        fileStream.ReadExactly(array, 0, _tieFighterExeSignature.Length);
-        return array.SequenceEqual(_tieFighterExeSignature);
-    }
+        => IsGameDirectory(directory, "Tie95.exe", TieFighterExeSignatureOffset, _tieFighterExeSignature);
 
     public static bool DoesXWADirectoryReferenceValidXWingVsTieFighterDirectory(string xwaDirectory)
     {
@@ -548,22 +449,21 @@ public static class XwaSettings
 
     public static string? ReadXWingVsTieFighterDirectorySetting(string xwaDirectory)
     {
-        string[] array = ReadXWingVsTieFighterSettings(xwaDirectory);
+        string[] array = ReadCompanionSetting(xwaDirectory, XWingVsTieFighterSettingsFileName);
         return array.Length < 1 ? null : array[0];
     }
 
     public static string[] ReadXWingVsTieFighterSettings(string xwaDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, XWingVsTieFighterSettingsFileName);
-        return File.Exists(path) ? File.ReadAllLines(path, _encoding) : Array.Empty<string>();
-    }
+        => ReadCompanionSetting(xwaDirectory, XWingVsTieFighterSettingsFileName);
 
     public static void WriteXWingVsTieFighterSettings(string xwaDirectory, string? xvtDirectory)
-    {
-        string path = Path.Combine(xwaDirectory, XWingVsTieFighterSettingsFileName);
-        File.WriteAllLines(path, new[] { xvtDirectory ?? string.Empty }, _encoding);
-    }
+        => WriteCompanionSetting(xwaDirectory, XWingVsTieFighterSettingsFileName, xvtDirectory);
 
+    /// <summary>
+    /// X-Wing Vs. TIE Fighter only has a loose signature (no fixed offset), so it
+    /// is scanned for rather than read at an offset. The exe lives anywhere in the
+    /// tree, so this is a recursive search.
+    /// </summary>
     public static bool IsXWingVsTieFighterDirectory(string? directory)
     {
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -573,7 +473,37 @@ public static class XwaSettings
 
         foreach (string item in EnumerateFilesIgnoringCase(directory, "z_xvt__.exe"))
         {
-            if (IsXWingVsTieFighterExe(item))
+            try
+            {
+                if (Helpers.Search(File.ReadAllBytes(item), _xWingVsTieFighterExeSignature) != -1)
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Unreadable file: treat as "not a match".
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when <paramref name="directory"/> contains <paramref name="exeName"/>
+    /// (case-insensitively, recursively) and that file carries the game's version
+    /// signature at the expected offset.
+    /// </summary>
+    private static bool IsGameDirectory(string? directory, string exeName, long offset, byte[] signature)
+    {
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        foreach (string item in EnumerateFilesIgnoringCase(directory, exeName))
+        {
+            if (IsExeWithSignature(item, offset, signature))
             {
                 return true;
             }
@@ -582,15 +512,38 @@ public static class XwaSettings
         return false;
     }
 
-    private static bool IsXWingVsTieFighterExe(string filename)
+    private static bool IsExeWithSignature(string filename, long offset, byte[] signature)
     {
         try
         {
-            return Helpers.Search(File.ReadAllBytes(filename), _xWingVsTieFighterExeSignature) != -1;
+            var fileInfo = new FileInfo(filename);
+
+            if (fileInfo.Length < offset + signature.Length)
+            {
+                return false;
+            }
+
+            using FileStream fileStream = fileInfo.OpenRead();
+            fileStream.Seek(offset, SeekOrigin.Begin);
+            byte[] array = new byte[signature.Length];
+            fileStream.ReadExactly(array, 0, signature.Length);
+            return array.SequenceEqual(signature);
         }
         catch
         {
             return false;
         }
+    }
+
+    private static string[] ReadCompanionSetting(string xwaDirectory, string fileName)
+    {
+        string path = Path.Combine(xwaDirectory, fileName);
+        return File.Exists(path) ? File.ReadAllLines(path, _encoding) : Array.Empty<string>();
+    }
+
+    private static void WriteCompanionSetting(string xwaDirectory, string fileName, string? value)
+    {
+        string path = Path.Combine(xwaDirectory, fileName);
+        File.WriteAllLines(path, new[] { value ?? string.Empty }, _encoding);
     }
 }

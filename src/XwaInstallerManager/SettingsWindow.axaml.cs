@@ -1,12 +1,8 @@
-using System.Diagnostics;
-using System.Reflection;
-using System.Text;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using XwaInstallerLibCore;
 using XwaInstallerLibCore.Platform;
+using XwaInstallerManager.Services;
 
 namespace XwaInstallerManager;
 
@@ -145,7 +141,9 @@ public partial class SettingsWindow : Window
     /// </summary>
     private async Task ExtractXwaFromGogInstallerAsync(string installerFile, string modDirectory)
     {
-        if (!IsInnoExtractAvailable())
+        var installer = new GogVanillaInstaller();
+
+        if (!installer.IsInnoExtractAvailable())
         {
             MessageService.ShowError(
                 "innoextract was not found.\n\n" +
@@ -155,57 +153,24 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        string[] before = GetDirectories(modDirectory);
-
         // Show progress while innoextract runs; it can take a while.
         var progressWindow = new ProgressWindow(
             "Extracting X-Wing Alliance",
             "Extracting game files, please wait...");
 
-        Task dialogTask = ShowDialogOrWindowAsync(progressWindow);
+        Task? dialogTask = WindowExtensions.ShowDialogOrShowAsync(progressWindow);
 
-        var output = new StringBuilder();
-        var error = new StringBuilder();
-        int exitCode;
+        GogVanillaInstaller.Result result;
 
         try
         {
-            var startInfo = new ProcessStartInfo("innoextract")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            startInfo.ArgumentList.Add("-d");
-            startInfo.ArgumentList.Add(modDirectory);
-            startInfo.ArgumentList.Add(installerFile);
-
-            using Process? process = Process.Start(startInfo);
-
-            if (process is null)
-            {
-                progressWindow.Close();
-                MessageService.ShowError("Could not start innoextract.", "Extract X-Wing Alliance");
-                return;
-            }
-
-            // Stream both streams line by line so the window updates live.
-            Task stdoutTask = PumpAsync(process.StandardOutput, line =>
-            {
-                output.AppendLine(line);
-                progressWindow.AppendLine(line);
-            });
-
-            Task stderrTask = PumpAsync(process.StandardError, line =>
-            {
-                error.AppendLine(line);
-                progressWindow.AppendLine(line);
-            });
-
-            await Task.WhenAll(stdoutTask, stderrTask, process.WaitForExitAsync());
-            exitCode = process.ExitCode;
+            result = await installer.ExtractAsync(
+                installerFile,
+                modDirectory,
+                line => progressWindow.AppendLine(line),
+                target => MessageService.ShowYesNo(
+                    $"The directory \"{target}\" already exists.\nDo you want to replace it?",
+                    "Extract X-Wing Alliance"));
         }
         catch (Exception ex)
         {
@@ -214,79 +179,38 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (exitCode != 0)
+        if (result.Status == GogInstallStatus.Failed)
         {
-            progressWindow.Complete($"innoextract failed (exit code {exitCode}).");
-            await dialogTask;
+            progressWindow.Complete($"innoextract failed (exit code {result.ExitCode}).");
+            await AwaitDialogAsync(dialogTask);
             MessageService.ShowError(
-                $"innoextract failed (exit code {exitCode}).\n\n{error}\n{output}".Trim(),
+                $"innoextract failed (exit code {result.ExitCode}).",
                 "Extract X-Wing Alliance");
             return;
         }
 
         // Close the progress window before any follow-up dialog.
         progressWindow.Close();
-        await dialogTask;
+        await AwaitDialogAsync(dialogTask);
 
-        // innoextract creates several directories (e.g. "app" and "tmp").
-        string[] created = GetDirectories(modDirectory)
-            .Except(before, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        // The game lives in the "app" directory.
-        string? appDirectory = created.FirstOrDefault(
-            d => string.Equals(Path.GetFileName(d), "app", StringComparison.OrdinalIgnoreCase));
-
-        // Confirm it really is an X-Wing Alliance installation.
-        if (appDirectory is null || !XwaSettings.IsXWADirectory(appDirectory))
+        switch (result.Status)
         {
-            // Not XWA: remove everything that was just extracted.
-            foreach (string directory in created)
-            {
-                TryDeleteDirectory(directory);
-            }
+            case GogInstallStatus.CouldNotStart:
+                MessageService.ShowError("Could not start innoextract.", "Extract X-Wing Alliance");
+                return;
 
-            MessageService.ShowError(
-                "The extracted files are not an X-Wing: Alliance installation.\n\n" +
-                "The extracted files have been removed. Please select a GOG X-Wing Alliance installer.",
-                "Extract X-Wing Alliance");
-            return;
+            case GogInstallStatus.NotXwa:
+                MessageService.ShowError(
+                    "The extracted files are not an X-Wing: Alliance installation.\n\n" +
+                    "The extracted files have been removed. Please select a GOG X-Wing Alliance installer.",
+                    "Extract X-Wing Alliance");
+                return;
+
+            case GogInstallStatus.Cancelled:
+                return;
         }
 
-        string target = Path.Combine(modDirectory, "xwa-original");
-
-        try
-        {
-            if (Directory.Exists(target))
-            {
-                if (!MessageService.ShowYesNo(
-                        $"The directory \"{target}\" already exists.\nDo you want to replace it?",
-                        "Extract X-Wing Alliance"))
-                {
-                    return;
-                }
-
-                Directory.Delete(target, true);
-            }
-
-            Directory.Move(appDirectory, target);
-        }
-        catch (Exception ex)
-        {
-            MessageService.ShowError(ex.ToString(), "Extract X-Wing Alliance");
-            return;
-        }
-
-        // Remove the remaining directories innoextract created (e.g. "tmp").
-        foreach (string leftover in created)
-        {
-            if (string.Equals(leftover, appDirectory, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            TryDeleteDirectory(leftover);
-        }
+        string target = result.VanillaDirectory!;
 
         vanillaBox.Text = target;
         ManagerSettings.Default.VanillaXwaDirectory = target;
@@ -298,32 +222,11 @@ public partial class SettingsWindow : Window
             "Extract X-Wing Alliance");
     }
 
-    /// <summary>
-    /// Shows a window modally when there is an owner, otherwise non-modally.
-    /// </summary>
-    private static Task ShowDialogOrWindowAsync(Window window)
+    private static async Task AwaitDialogAsync(Task? dialogTask)
     {
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-            desktop.MainWindow is not null)
+        if (dialogTask is not null)
         {
-            return window.ShowDialog(desktop.MainWindow);
-        }
-
-        window.Show();
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Reads a process stream line by line, invoking <paramref name="onLine"/>
-    /// for each line as it arrives.
-    /// </summary>
-    private static async Task PumpAsync(StreamReader reader, Action<string> onLine)
-    {
-        string? line;
-
-        while ((line = await reader.ReadLineAsync()) is not null)
-        {
-            onLine(line);
+            await dialogTask;
         }
     }
 
@@ -336,74 +239,6 @@ public partial class SettingsWindow : Window
         catch
         {
             return Array.Empty<string>();
-        }
-    }
-
-    /// <summary>
-    /// Deletes a directory tree, clearing read-only attributes first (Windows
-    /// refuses to delete read-only files).
-    /// </summary>
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (!Directory.Exists(path))
-            {
-                return;
-            }
-
-            foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-            {
-                try
-                {
-                    File.SetAttributes(file, FileAttributes.Normal);
-                }
-                catch
-                {
-                    // Best effort.
-                }
-            }
-
-            Directory.Delete(path, true);
-        }
-        catch
-        {
-            // Best effort: leave it if it cannot be removed.
-        }
-    }
-
-    /// <summary>
-    /// True when innoextract can be found on the PATH.
-    /// </summary>
-    private static bool IsInnoExtractAvailable()
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo("innoextract")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            startInfo.ArgumentList.Add("--version");
-
-            using Process? process = Process.Start(startInfo);
-
-            if (process is null)
-            {
-                return false;
-            }
-
-            process.WaitForExit(5000);
-            return true;
-        }
-        catch
-        {
-            // Win32Exception "The system cannot find the file specified" when the
-            // executable is not on the PATH.
-            return false;
         }
     }
 

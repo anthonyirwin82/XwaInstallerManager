@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
-using System.Text;
 using DnsClient;
 using XwaInstallerLibCore.Platform;
 
@@ -9,8 +8,6 @@ namespace XwaInstallerManager;
 
 public static class GlobalSettings
 {
-    public static readonly Encoding Encoding = GetEncoding("iso-8859-1");
-
     public static readonly IPEndPoint AlternateEndPoint = NameServer.GooglePublicDns2;
 
     public static readonly string XwaInstallerManagerDirectory = PlatformInfo.GetExecutableDirectory();
@@ -74,11 +71,5 @@ public static class GlobalSettings
         httpClient.DefaultRequestHeaders.Add("Cache-Control", "no-cache");
         httpClient.Timeout = TimeSpan.FromMinutes(5.0);
         return httpClient;
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        XwaInstallerLibCore.Platform.EncodingSetup.EnsureRegistered();
-        return System.Text.Encoding.GetEncoding(name);
     }
 }

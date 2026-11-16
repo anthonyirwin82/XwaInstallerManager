@@ -72,37 +72,8 @@ public partial class ViewModel : ObservableObject
     {
         if (Directory.Exists(GlobalSettings.InstallerPackagesFolder))
         {
-            _ = OpenFolderAsync(GlobalSettings.InstallerPackagesFolder);
+            ShellOpen.Folder(GlobalSettings.InstallerPackagesFolder);
         }
-    }
-
-    private static async Task OpenFolderAsync(string folder)
-    {
-        try
-        {
-            if (PlatformInfo.IsWindows)
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = folder,
-                    UseShellExecute = true
-                });
-            }
-            else if (PlatformInfo.IsMacOS)
-            {
-                System.Diagnostics.Process.Start("open", new[] { folder });
-            }
-            else
-            {
-                System.Diagnostics.Process.Start("xdg-open", new[] { folder });
-            }
-        }
-        catch
-        {
-            // Best effort.
-        }
-
-        await Task.CompletedTask;
     }
 
     [RelayCommand(CanExecute = nameof(CanDownload))]

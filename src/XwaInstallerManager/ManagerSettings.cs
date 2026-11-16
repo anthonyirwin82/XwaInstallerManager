@@ -1,13 +1,11 @@
-using System.Text;
 using Newtonsoft.Json;
 using XwaInstallerLibCore;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerManager;
 
 internal sealed class ManagerSettings
 {
-    private static readonly Encoding _encoding = GetEncoding("iso-8859-1");
-
     public static readonly string SettingsFileName = Path.Combine(GlobalSettings.XwaInstallerManagerDirectory, "XwaInstallerManager.json");
 
     public static readonly ManagerSettings Default = new();
@@ -44,7 +42,7 @@ internal sealed class ManagerSettings
             return false;
         }
 
-        ManagerSettings? managerSettings = JsonConvert.DeserializeObject<ManagerSettings>(File.ReadAllText(SettingsFileName, _encoding));
+        ManagerSettings? managerSettings = JsonConvert.DeserializeObject<ManagerSettings>(File.ReadAllText(SettingsFileName, Encodings.Latin1));
 
         if (managerSettings is null)
         {
@@ -64,12 +62,6 @@ internal sealed class ManagerSettings
     public void SaveSettings()
     {
         string contents = JsonConvert.SerializeObject(Default, Formatting.Indented);
-        File.WriteAllText(SettingsFileName, contents, _encoding);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        XwaInstallerLibCore.Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
+        File.WriteAllText(SettingsFileName, contents, Encodings.Latin1);
     }
 }

@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 
 namespace XwaInstallerLibCore;
@@ -18,32 +20,66 @@ public static class WindowExtensions
     /// </remarks>
     public static void ShowDialogSync(this Window window, Window? owner = null)
     {
-        Task? dialogTask;
+        Task? dialogTask = ShowDialogOrShowAsync(window, owner);
 
-        if (owner is not null)
+        if (dialogTask is null)
         {
-            dialogTask = window.ShowDialog(owner);
-        }
-        else if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow is not null && desktop.MainWindow != window)
-        {
-            dialogTask = window.ShowDialog(desktop.MainWindow);
-        }
-        else
-        {
-            window.Show();
             return;
         }
 
-        if (Dispatcher.UIThread.CheckAccess())
+        PumpUntilComplete(dialogTask);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="window"/> modally when an owner exists, otherwise
+    /// non-modally.
+    /// </summary>
+    /// <remarks>
+    /// Shared by every dialog/utility window (progress, input, message) that used
+    /// to carry its own copy of this "pick the owner" logic.
+    /// </remarks>
+    /// <returns>
+    /// The dialog task when it was shown modally, or null when it was shown
+    /// non-modally (nothing to await).
+    /// </returns>
+    public static Task? ShowDialogOrShowAsync(Window window, Window? owner = null)
+    {
+        if (owner is null
+            && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
+            && desktop.MainWindow is not null
+            && desktop.MainWindow != window)
         {
-            var frame = new DispatcherFrame();
-            dialogTask.ContinueWith(
-                _ => frame.Continue = false,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            Dispatcher.UIThread.PushFrame(frame);
+            owner = desktop.MainWindow;
         }
+
+        if (owner is not null)
+        {
+            return window.ShowDialog(owner);
+        }
+
+        window.Show();
+        return null;
+    }
+
+    /// <summary>
+    /// Runs a nested dispatcher frame until <paramref name="task"/> completes, so a
+    /// modal dialog can be awaited synchronously without deadlocking the UI thread.
+    /// </summary>
+    public static void PumpUntilComplete(Task task)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            task.GetAwaiter().GetResult();
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        task.ContinueWith(
+            _ => frame.Continue = false,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        Dispatcher.UIThread.PushFrame(frame);
     }
 
     public static void ShowSync(this Window window)

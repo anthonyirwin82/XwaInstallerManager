@@ -101,6 +101,19 @@ If that prints a version number, you're ready — the app will find it automatic
 
 Want your own XWA tool or mod to appear in the list? See [For developers: publishing your own XWA software](#for-developers-publishing-your-own-xwa-software) — you just need to host a small JSON file.
 
+Working on the codebase? Start with [`docs/`](docs/README.md):
+
+| Topic | Document |
+|---|---|
+| Build, test, run | [docs/developers/getting-started.md](docs/developers/getting-started.md) |
+| Architecture, layering rules, diagrams | [docs/developers/architecture.md](docs/developers/architecture.md) |
+| Installer engine and `script.txt` commands | [docs/developers/installer-engine.md](docs/developers/installer-engine.md) |
+| Wizard, folder selection, MVVM | [docs/developers/wizard-and-ui.md](docs/developers/wizard-and-ui.md) |
+| Platform helpers (`Platform/`, `IO/`) | [docs/developers/platform-abstractions.md](docs/developers/platform-abstractions.md) |
+| Testing | [docs/developers/testing.md](docs/developers/testing.md) |
+
+End-user help lives in [`docs/users/`](docs/users/installation.md).
+
 ---
 
 ## About this port
@@ -160,15 +173,21 @@ dotnet publish src/XwaInstallerManager/XwaInstallerManager.csproj \
 ```
 XwaInstallerManager.slnx
 ├── src/
-│   ├── XwaInstallerLibCore/     # Installer engine (no WPF dependency)
+│   ├── XwaInstallerLibCore/     # Installer engine (no manager code)
+│   │   ├── Installer/           # Script dispatcher + command handlers
+│   │   ├── Controls/            # Wizard pages, folder selection, navigation
+│   │   ├── IO/                  # FileSystemSafe, ZipExtractor
 │   │   ├── Platform/            # Per-OS helpers (paths, shortcuts, registry, encoding)
 │   │   ├── WizardWindow         # Install wizard
-│   │   ├── ConsoleWindow        # Install log / progress
+│   │   ├── ConsoleWindow        # Install log / progress (InstallerLog model)
 │   │   └── MainCore             # Config + install orchestration
 │   └── XwaInstallerManager/     # Avalonia UI (manager window, settings, dialogs)
+│       └── Services/            # Download, install strategies, innoextract, GOG
 └── tests/
     └── XwaInstallerManager.Tests/   # xUnit v3 + Avalonia.Headless
 ```
+
+See [docs/developers/project-layout.md](docs/developers/project-layout.md) for the file-level map.
 
 `XwaInstallerLibCore` contains the installer engine and has **no WPF dependency** — it was ported to Avalonia so it can run on any platform.
 

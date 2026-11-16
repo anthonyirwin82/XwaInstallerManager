@@ -1,13 +1,10 @@
-using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerLibCore;
 
@@ -17,19 +14,7 @@ public partial class ConsoleWindow : Window
     private const string ModernWizardImageFilePath = "modern-wizard.bmp";
     private const string PackageConfigFilePath = "Package.json";
 
-    private static readonly Encoding _encoding = GetEncoding("iso-8859-1");
-
-    private static Encoding GetEncoding(int codePage)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(codePage);
-    }
-
-    private static Encoding GetEncoding(string name)
-    {
-        Platform.EncodingSetup.EnsureRegistered();
-        return Encoding.GetEncoding(name);
-    }
+    private static readonly Encoding _encoding = Encodings.Latin1;
 
     private bool _isRunning;
 
@@ -81,7 +66,8 @@ public partial class ConsoleWindow : Window
 
     public SetupGuiText PackageGuiText { get; set; } = new();
 
-    public ObservableCollection<object> Log { get; } = new();
+    /// <summary>The installer's progress log. Bound to the list in XAML.</summary>
+    public InstallerLog Log { get; } = new();
 
     public ConsoleWindow()
     {
@@ -95,8 +81,8 @@ public partial class ConsoleWindow : Window
         pageDescription.Text = $"Please wait while the {PackageName} is being {PackageGuiText.InstalledTextLower}.";
         companyText.Text = PackageCompany;
 
-        logList.ItemsSource = Log;
-        Log.CollectionChanged += Log_CollectionChanged;
+        logList.ItemsSource = Log.Entries;
+        Log.Entries.CollectionChanged += Log_CollectionChanged;
 
         Closing += Window_Closing;
         Opened += Window_Opened;
@@ -143,49 +129,7 @@ public partial class ConsoleWindow : Window
     }
 
     private static bool FileExists(string filename)
-    {
-        if (MainCore.HasPackagePath)
-        {
-            if (MainCore.PackageArchive is not null)
-            {
-                return MainCore.PackageArchive.GetEntryByName(filename) is not null;
-            }
-
-            return File.Exists(Path.Combine(MainCore.PackagePath!, filename));
-        }
-
-        return File.Exists(filename);
-    }
-
-    private static Bitmap LoadBitmapImage(string path)
-    {
-        Stream stream;
-
-        if (MainCore.HasPackagePath)
-        {
-            if (MainCore.PackageArchive is not null)
-            {
-                using Stream entry = MainCore.PackageArchive.OpenEntryByName(path);
-                var memory = new MemoryStream();
-                entry.CopyTo(memory);
-                memory.Position = 0L;
-                stream = memory;
-            }
-            else
-            {
-                stream = File.OpenRead(Path.Combine(MainCore.PackagePath!, path));
-            }
-        }
-        else
-        {
-            stream = File.OpenRead(path);
-        }
-
-        using (stream)
-        {
-            return new Bitmap(stream);
-        }
-    }
+        => PackageSource.FromMainCore().Exists(filename);
 
     private void Log_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -196,116 +140,29 @@ public partial class ConsoleWindow : Window
         }
     }
 
-    private static Control CreateLogText(string text)
-    {
-        return new TextBlock
-        {
-            Text = text,
-            TextWrapping = TextWrapping.Wrap
-        };
-    }
-
-    private static void UpdateLogText(TextBlock item, string text)
-    {
-        item.Text = text;
-    }
-
-    private static Control CreateLogProgress(string left, int position, int count)
-    {
-        var dockPanel = new DockPanel();
-
-        var leftText = new TextBlock { Text = left + ":" };
-        DockPanel.SetDock(leftText, Dock.Left);
-        dockPanel.Children.Add(leftText);
-
-        var percentText = new TextBlock { Text = $" {(float)position * 100f / (float)count:F1} % [{position}/{count}]" };
-        DockPanel.SetDock(percentText, Dock.Right);
-        dockPanel.Children.Add(percentText);
-
-        dockPanel.Children.Add(new ProgressBar
-        {
-            Value = position,
-            Minimum = 0,
-            Maximum = count,
-            Margin = new Avalonia.Thickness(5, 0, 5, 0)
-        });
-
-        return dockPanel;
-    }
-
-    private static void UpdateLogProgress(DockPanel item, string left, int position, int count)
-    {
-        if (item.Children.Count >= 3 &&
-            item.Children[0] is TextBlock leftText &&
-            item.Children[1] is TextBlock percentText &&
-            item.Children[2] is ProgressBar bar)
-        {
-            leftText.Text = left + ":";
-            percentText.Text = $" {(float)position * 100f / (float)count:F1} % [{position}/{count}]";
-            bar.Value = position;
-            bar.Maximum = count;
-        }
-    }
-
     public void LogAddText(string text)
     {
-        Dispatcher.UIThread.Post(() => Log.Add(CreateLogText(text)));
+        Log.AddText(text);
     }
 
     public void LogAddProgress(string left, int position, int count)
     {
-        Dispatcher.UIThread.Post(() => Log.Add(CreateLogProgress(left, position, count)));
+        Log.AddProgress(left, position, count);
     }
 
     public void LogUpdateLastText(string text)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (Log.Count == 0)
-            {
-                return;
-            }
-
-            if (Log[^1] is TextBlock textBlock)
-            {
-                UpdateLogText(textBlock, text);
-            }
-            else
-            {
-                Log[^1] = CreateLogText(text);
-            }
-        });
+        Log.UpdateLastText(text);
     }
 
     public void LogUpdateLastProgress(string left, int position, int count)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (Log.Count == 0)
-            {
-                return;
-            }
-
-            if (Log[^1] is DockPanel dockPanel)
-            {
-                UpdateLogProgress(dockPanel, left, position, count);
-            }
-            else
-            {
-                Log[^1] = CreateLogProgress(left, position, count);
-            }
-        });
+        Log.UpdateLastProgress(left, position, count);
     }
 
     public void LogRemoveLastItem()
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (Log.Count != 0)
-            {
-                Log.RemoveAt(Log.Count - 1);
-            }
-        });
+        Log.RemoveLastItem();
     }
 
     public void DisableClose()

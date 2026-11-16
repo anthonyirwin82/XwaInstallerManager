@@ -45,35 +45,15 @@ public partial class MessageDialog : Window
     {
         // Never block the UI thread with GetResult() here: the dialog can only be
         // painted by that same thread, so blocking deadlocks and the app freezes.
-        // Instead run a nested dispatcher frame that exits when the dialog closes.
-        Task? dialogTask;
+        Task? dialogTask = WindowExtensions.ShowDialogOrShowAsync(this, owner);
 
-        if (owner is not null)
+        if (dialogTask is null)
         {
-            dialogTask = ShowDialog(owner);
-        }
-        else if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow is not null)
-        {
-            dialogTask = ShowDialog(desktop.MainWindow);
-        }
-        else
-        {
-            Show();
             // No owner available (e.g. headless): do not block.
             return _result;
         }
 
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        {
-            var frame = new Avalonia.Threading.DispatcherFrame();
-            dialogTask.ContinueWith(
-                _ => frame.Continue = false,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            Avalonia.Threading.Dispatcher.UIThread.PushFrame(frame);
-        }
-
+        WindowExtensions.PumpUntilComplete(dialogTask);
         return _result;
     }
 
