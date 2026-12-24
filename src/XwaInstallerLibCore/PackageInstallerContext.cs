@@ -1,4 +1,5 @@
 using System.Globalization;
+using XwaInstallerLibCore.IO;
 
 namespace XwaInstallerLibCore;
 
@@ -55,7 +56,12 @@ internal class PackageInstallerContext
             throw new ArgumentException("Filename must be relative: " + filename, nameof(filename));
         }
 
+        string packagePath = filename;
         filename = Environment.ExpandEnvironmentVariables(filename);
+
+        // A variable may expand to an absolute path, and either form may contain
+        // "..", so check the expanded path before anything reads or writes it.
+        PathGuard.EnsureInside(XwaDirectory, filename, packagePath);
 
         if (Path.IsPathRooted(filename))
         {
@@ -77,7 +83,13 @@ internal class PackageInstallerContext
             throw new ArgumentException("Filename must be relative: " + filename, nameof(filename));
         }
 
+        string packagePath = filename;
         filename = filename.Replace('%', '_');
+
+        // Variables are not expanded here, so "%VAR%/../.." can escape even though
+        // the matching game path is fine.
+        PathGuard.EnsureInside(BackupDirectory, filename, packagePath);
+
         return Path.Combine(BackupDirectory, filename);
     }
 
