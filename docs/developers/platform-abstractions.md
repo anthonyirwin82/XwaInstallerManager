@@ -47,6 +47,11 @@ Renaming the user's game files is not an option, so paths are resolved instead:
 
 Never rename files to fit a package's casing.
 
+## Windows program versions
+
+`FileVersionInfo` finds no version in a native Windows program on Linux and macOS, so
+`ExeVersion` reads it from the file's version resource there. The 2.02 check depends on it.
+
 ## Executables
 
 `ExecutableFiles` gives `IsZip`, `IsStandaloneExecutable`, `HasExecutableExtension`,

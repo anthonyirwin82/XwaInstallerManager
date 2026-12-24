@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using XwaInstallerLibCore.IO;
 using XwaInstallerLibCore.Platform;
 
 namespace XwaInstallerLibCore;
@@ -377,12 +378,16 @@ public static class XwaSettings
 
         try
         {
-            FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(exePath);
-            return versionInfo.ProductVersion == "2.02.00";
+            // FileVersionInfo finds no version in a native program outside Windows.
+            string? version = PlatformInfo.IsWindows
+                ? FileVersionInfo.GetVersionInfo(exePath).ProductVersion
+                : ExeVersion.ReadProductVersion(exePath);
+
+            return version == "2.02.00";
         }
         catch
         {
-            // Version resources are Windows-specific; treat failures as "unknown".
+            // Unreadable or damaged: treat the version as unknown.
             return false;
         }
     }
