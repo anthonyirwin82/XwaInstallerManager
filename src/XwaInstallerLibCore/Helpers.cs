@@ -13,7 +13,8 @@ internal static class Helpers
     private static readonly char[] _pathSeparators =
     {
         Path.DirectorySeparatorChar,
-        Path.AltDirectorySeparatorChar
+        Path.AltDirectorySeparatorChar,
+        '\\'
     };
 
     public const int BufferSize = 33554432;

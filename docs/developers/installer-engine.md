@@ -76,6 +76,15 @@ The five `…IfExist` commands share one guard implementation
 Lines starting with `;`, `#` or `//` are comments. An unknown command is logged with its
 line number and skipped.
 
+## Path safety
+
+Every path a package supplies goes through `PackageInstallerContext.GetXwaFilename`, which
+expands environment variables and then calls `PathGuard.EnsureInside`. A path that ends up
+outside the game folder stops the install with an error naming it. Shortcut names must not
+contain a path, and shortcut targets must be inside the game folder.
+
+Symlinks already in the game folder are followed.
+
 ## Backups
 
 `PackageInstallerContext` snapshots every file it is about to modify into

@@ -1,3 +1,5 @@
+using XwaInstallerLibCore.Platform;
+
 namespace XwaInstallerLibCore;
 
 internal static class IOHelpers
@@ -73,14 +75,18 @@ internal static class IOHelpers
 
         try
         {
-            string? root = Path.GetPathRoot(Path.GetFullPath(targetPath));
+            string fullPath = Path.GetFullPath(targetPath);
 
-            if (string.IsNullOrEmpty(root))
+            // Elsewhere the root is always "/", which may be a different file system
+            // from the target. On image-based Linux systems it is read-only and full.
+            string? drive = PlatformInfo.IsWindows ? Path.GetPathRoot(fullPath) : fullPath;
+
+            if (string.IsNullOrEmpty(drive))
             {
                 return 0L;
             }
 
-            return new DriveInfo(root).AvailableFreeSpace;
+            return new DriveInfo(drive).AvailableFreeSpace;
         }
         catch
         {

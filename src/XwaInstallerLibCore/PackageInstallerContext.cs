@@ -1,4 +1,5 @@
 using System.Globalization;
+using XwaInstallerLibCore.IO;
 
 namespace XwaInstallerLibCore;
 
@@ -55,7 +56,12 @@ internal class PackageInstallerContext
             throw new ArgumentException("Filename must be relative: " + filename, nameof(filename));
         }
 
+        string packagePath = filename;
         filename = Environment.ExpandEnvironmentVariables(filename);
+
+        // A variable may expand to an absolute path, and either form may contain
+        // "..", so check the expanded path before anything reads or writes it.
+        PathGuard.EnsureInside(XwaDirectory, filename, packagePath);
 
         if (Path.IsPathRooted(filename))
         {
@@ -65,9 +71,9 @@ internal class PackageInstallerContext
         // Linux/macOS are case-sensitive: a GOG/Steam install stores files as
         // "XWINGALLIANCE.EXE" / "FLIGHTMODELS/SPACECRAFT0.LST", while packages
         // reference them in mixed case. Resolve to the real on-disk path so
-        // reads, writes and backups all hit the same file. Never renames.
-        return XwaSettings.ResolvePathIgnoringCase(XwaDirectory, filename)
-            ?? Path.Combine(XwaDirectory, filename);
+        // reads, writes and backups all hit the same file, and new files go into the
+        // folder that already exists. Never renames.
+        return XwaSettings.ResolveTargetIgnoringCase(XwaDirectory, filename);
     }
 
     public string GetBackupFilename(string filename)
@@ -77,8 +83,15 @@ internal class PackageInstallerContext
             throw new ArgumentException("Filename must be relative: " + filename, nameof(filename));
         }
 
+        string packagePath = filename;
         filename = filename.Replace('%', '_');
-        return Path.Combine(BackupDirectory, filename);
+
+        // Variables are not expanded here, so "%VAR%/../.." can escape even though
+        // the matching game path is fine.
+        PathGuard.EnsureInside(BackupDirectory, filename, packagePath);
+
+        // Resolved like the game path, so one file gets one backup however it is spelled.
+        return XwaSettings.ResolveTargetIgnoringCase(BackupDirectory, filename);
     }
 
     public void Close()

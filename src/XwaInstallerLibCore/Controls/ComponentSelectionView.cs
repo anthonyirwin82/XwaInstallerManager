@@ -98,18 +98,16 @@ public sealed class ComponentSelectionView
     }
 
     /// <summary>
-    /// Appends one (key, display name) pair per selected item of every visible
-    /// group.
+    /// Appends one (key, display name) pair per selected item of every group.
     /// </summary>
+    /// <remarks>
+    /// Hidden groups count too: packages use them for parts that are always
+    /// installed, which is most of XWAU.
+    /// </remarks>
     public void CollectSelectedItems(List<Tuple<string, string>> items)
     {
         foreach (SetupGroupBox groupBox in _groupBoxes)
         {
-            if (string.Equals(groupBox.Group.VisibilityKey, "hide", StringComparison.OrdinalIgnoreCase) && !groupBox.GroupBox.IsVisible)
-            {
-                continue;
-            }
-
             string prefix = groupBox.Group.Name;
 
             foreach (GroupEntry entry in groupBox.Entries)

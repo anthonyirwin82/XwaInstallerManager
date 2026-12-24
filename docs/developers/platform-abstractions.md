@@ -39,13 +39,20 @@ Windows is case-insensitive; Linux and macOS are not. A GOG/Steam install stores
 Renaming the user's game files is not an option, so paths are resolved instead:
 
 - `XwaSettings.ResolvePathIgnoringCase` walks each path segment, preferring an exact match
-  and falling back to a case-insensitive one.
+  and falling back to a case-insensitive one. It returns null when the file does not exist.
+- `XwaSettings.ResolveTargetIgnoringCase` does the same for a file or folder that may not
+  exist yet, so new files go into `FLIGHTMODELS` instead of a second `FlightModels`.
 - `PackageInstallerContext.GetXwaFilename` is the single choke point for every patch read,
   write and backup, and resolves through it — so patching works regardless of on-disk casing.
 - `EnumerateFilesIgnoringCase` replaces exact-case globs when looking for `XWing95.exe`,
   `Tie95.exe` and `z_xvt__.exe`.
 
 Never rename files to fit a package's casing.
+
+## Windows program versions
+
+`FileVersionInfo` finds no version in a native Windows program on Linux and macOS, so
+`ExeVersion` reads it from the file's version resource there. The 2.02 check depends on it.
 
 ## Executables
 

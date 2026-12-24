@@ -60,6 +60,11 @@ public sealed class PackageInstallService
             return false;
         }
 
+        if (!await VerifyHashAsync(request))
+        {
+            return false;
+        }
+
         // A bare executable is installed by copying it into its own folder.
         if (PackageFileInspector.IsStandaloneExecutable(packagePath))
         {
@@ -107,6 +112,40 @@ public sealed class PackageInstallService
             MainCore.PackagePath = null;
             MainCore.PackageDefaultInstallPath = null;
         }
+    }
+
+    /// <summary>
+    /// Checks the package against the mod list's SHA-256. A version without one is
+    /// allowed through, because the field is optional.
+    /// </summary>
+    private async Task<bool> VerifyHashAsync(Request request)
+    {
+        string? expected = request.ModVersion?.InstallerFileSHA256?.Trim();
+
+        if (string.IsNullOrEmpty(expected))
+        {
+            return true;
+        }
+
+        // Packages can be several gigabytes, so keep the hashing off the UI thread.
+        string? actual = await Task.Run(() => PackageFileInspector.ComputeSha256(request.PackagePath));
+        string fileName = Path.GetFileName(request.PackagePath);
+
+        if (actual is null)
+        {
+            _dialogs.ShowError($"{fileName} could not be read, so it was not installed.", "Check File Hash");
+            return false;
+        }
+
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            _dialogs.ShowError(
+                $"{fileName} does not match the SHA-256 in the mod list, so it was not installed.\nExpected: {expected}\nActual: {actual}\n\nDelete the file and download it again.",
+                "Check File Hash");
+            return false;
+        }
+
+        return true;
     }
 
     private async Task<string?> ResolveInstallPathAsync(Request request)

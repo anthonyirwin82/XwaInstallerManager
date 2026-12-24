@@ -23,8 +23,8 @@ The exe reports a product version other than `2.02.00`. Update the game, then tr
 
 ## Hash mismatch
 
-The download is corrupt or truncated. Delete the file from the installer-packages folder
-and download it again. If it keeps failing, use the offered browser download link.
+The download does not match the mod list, so the app will not install it. It is usually corrupt
+or truncated. Delete the file from the installer-packages folder and download it again. If it keeps failing, use the offered browser download link.
 
 ## Download fails behind a proxy
 
@@ -44,8 +44,7 @@ On Windows, adding the folder to `PATH` needs a restart of the app.
 ## Files not found on Linux/macOS after install
 
 Files are looked up case-insensitively, so `XWINGALLIANCE.EXE` and `XwingAlliance.exe` both
-resolve. If a mod writes a *new* file with different case than the game expects, that is a
-package problem — report it to the package author.
+resolve. New files are placed in the folder the game already has, whatever its case.
 
 ## Steam install warning
 
