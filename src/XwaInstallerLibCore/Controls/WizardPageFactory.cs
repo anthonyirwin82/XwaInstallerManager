@@ -38,7 +38,7 @@ public sealed class WizardPageFactory
             Margin = new Thickness(0, 24, 0, 0)
         });
 
-        page.Content = stack;
+        page.Body = stack;
         return page;
     }
 
@@ -72,7 +72,7 @@ public sealed class WizardPageFactory
         }
 
         scrollViewer.Content = content;
-        page.Content = scrollViewer;
+        page.Body = scrollViewer;
         return page;
     }
 
@@ -123,7 +123,7 @@ public sealed class WizardPageFactory
         group.Content = groupStack;
         stack.Children.Add(group);
 
-        page.Content = new ScrollViewer { Content = stack };
+        page.Body = new ScrollViewer { Content = stack };
         page.Enter += (_, _) => onEnter();
 
         // Assigning Box/ErrorBlock after construction keeps the selection in sync.
@@ -170,7 +170,7 @@ public sealed class WizardPageFactory
         group.Content = groupStack;
         stack.Children.Add(group);
 
-        page.Content = new ScrollViewer { Content = stack };
+        page.Body = new ScrollViewer { Content = stack };
         page.Enter += (_, _) =>
         {
             if (!string.IsNullOrEmpty(currentFolder()))
@@ -188,7 +188,7 @@ public sealed class WizardPageFactory
     public WizardPage CreateRequirementsPage(Avalonia.Controls.Panel container, Action onEnter)
     {
         var page = CreatePage("Requirements", "Please review the following requirements before continuing.");
-        page.Content = new ScrollViewer { Content = container };
+        page.Body = new ScrollViewer { Content = container };
         page.Enter += (_, _) => onEnter();
         return page;
     }
@@ -196,7 +196,7 @@ public sealed class WizardPageFactory
     public WizardPage CreateComponentsPage(Avalonia.Controls.Panel container, Action onEnter)
     {
         var page = CreatePage("Select Components", "Select which features you want to install.");
-        page.Content = new ScrollViewer { Content = container };
+        page.Body = new ScrollViewer { Content = container };
         page.Enter += (_, _) => onEnter();
         return page;
     }
@@ -230,7 +230,7 @@ public sealed class WizardPageFactory
         stack.Children.Add(Wrap($"It is recommended that you close all other applications before starting {setupText}."));
         stack.Children.Add(Wrap($"Click {installText} to start the {installationTextLower}."));
 
-        page.Content = new ScrollViewer { Content = stack };
+        page.Body = new ScrollViewer { Content = stack };
         return page;
 
         static TextBlock Wrap(string text) => new() { TextWrapping = TextWrapping.Wrap, Text = text };
@@ -263,10 +263,14 @@ public sealed class WizardPageFactory
         Grid.SetRow(header, 0);
         root.Children.Add(header);
 
-        if (page.Content is Avalonia.Controls.Control content)
+        if (page.Body is { } body)
         {
-            Grid.SetRow(content, 2);
-            root.Children.Add(content);
+            // Going back to a page builds a new root around the same body, which must
+            // leave the old root first.
+            (body.Parent as Panel)?.Children.Remove(body);
+
+            Grid.SetRow(body, 2);
+            root.Children.Add(body);
         }
 
         return root;

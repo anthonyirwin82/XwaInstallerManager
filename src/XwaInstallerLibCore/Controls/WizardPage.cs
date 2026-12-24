@@ -41,6 +41,17 @@ public class WizardPage : HeaderedContentControl
     public static readonly StyledProperty<WizardPageButtonVisibility> BackButtonVisibilityProperty =
         AvaloniaProperty.Register<WizardPage, WizardPageButtonVisibility>(nameof(BackButtonVisibility), WizardPageButtonVisibility.Visible);
 
+    /// <summary>
+    /// The control shown in the middle of the page by
+    /// <see cref="Controls.WizardPageFactory.BuildPageVisual"/>.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not <see cref="ContentControl.Content"/>. That would make this page
+    /// the control's logical parent, and the page itself is never added to the window,
+    /// so the control would find no theme and draw nothing.
+    /// </remarks>
+    public Control? Body { get; set; }
+
     public event EventHandler? Enter;
 
     public event EventHandler? Leave;
