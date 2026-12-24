@@ -36,6 +36,13 @@ internal sealed class DirectoryCommandHandler
         string source = _context.GetXwaFilename(lineParts[1]);
         string destination = _context.GetXwaFilename(lineParts[2]);
 
+        // Names that differ only in case resolve to one folder, and replacing it with
+        // itself would delete it.
+        if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (Directory.Exists(source))
         {
             if (Directory.Exists(destination))
@@ -68,12 +75,12 @@ internal sealed class DirectoryCommandHandler
 
         foreach (string item in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
         {
-            Directory.CreateDirectory(Path.Combine(destination, item[(source.Length + 1)..]));
+            Directory.CreateDirectory(XwaSettings.ResolveTargetIgnoringCase(destination, item[(source.Length + 1)..]));
         }
 
         foreach (string item in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
-            string target = Path.Combine(destination, item[(source.Length + 1)..]);
+            string target = XwaSettings.ResolveTargetIgnoringCase(destination, item[(source.Length + 1)..]);
 
             if (Path.GetDirectoryName(target) is { Length: > 0 } parent)
             {

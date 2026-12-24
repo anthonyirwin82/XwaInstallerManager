@@ -44,8 +44,7 @@ On Windows, adding the folder to `PATH` needs a restart of the app.
 ## Files not found on Linux/macOS after install
 
 Files are looked up case-insensitively, so `XWINGALLIANCE.EXE` and `XwingAlliance.exe` both
-resolve. If a mod writes a *new* file with different case than the game expects, that is a
-package problem — report it to the package author.
+resolve. New files are placed in the folder the game already has, whatever its case.
 
 ## Steam install warning
 

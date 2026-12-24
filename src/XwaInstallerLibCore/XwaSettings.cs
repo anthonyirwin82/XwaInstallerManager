@@ -296,6 +296,21 @@ public static class XwaSettings
             return null;
         }
 
+        string path = ResolveTargetIgnoringCase(root, relativePath);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>
+    /// Like <see cref="ResolvePathIgnoringCase"/>, but for a file or folder that may not
+    /// exist yet: the part that exists keeps its on-disk spelling and the rest is added
+    /// as written.
+    /// </summary>
+    /// <remarks>
+    /// Without this, installing "FlightModels/New.opt" into a game that has
+    /// "FLIGHTMODELS" would create a second folder next to it.
+    /// </remarks>
+    public static string ResolveTargetIgnoringCase(string root, string relativePath)
+    {
         string current = root;
 
         foreach (string segment in relativePath.Split('/', '\\'))
@@ -305,34 +320,23 @@ public static class XwaSettings
                 continue;
             }
 
-            if (!Directory.Exists(current))
-            {
-                return null;
-            }
-
             // Prefer an exact match so a case-sensitive volume keeps its own
             // casing; only fall back to a case-insensitive match.
             string exact = Path.Combine(current, segment);
 
-            if (File.Exists(exact) || Directory.Exists(exact))
+            if (File.Exists(exact) || Directory.Exists(exact) || !Directory.Exists(current))
             {
                 current = exact;
                 continue;
             }
 
-            string? match = Directory
+            current = Directory
                 .EnumerateFileSystemEntries(current)
-                .FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), segment, StringComparison.OrdinalIgnoreCase));
-
-            if (match is null)
-            {
-                return null;
-            }
-
-            current = match;
+                .FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), segment, StringComparison.OrdinalIgnoreCase))
+                ?? exact;
         }
 
-        return File.Exists(current) ? current : null;
+        return current;
     }
 
     /// <summary>

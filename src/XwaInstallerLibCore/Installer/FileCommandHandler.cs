@@ -5,6 +5,15 @@ namespace XwaInstallerLibCore.Installer;
 /// <summary>Script commands that copy, move, delete or patch whole files.</summary>
 internal sealed class FileCommandHandler
 {
+    /// <summary>Matches ".OPT" for "opt" on every platform, as Windows does.</summary>
+    private static readonly EnumerationOptions _anyCase = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
+        MatchType = MatchType.Win32,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false
+    };
+
     private readonly PackageInstallerContext _context;
 
     public FileCommandHandler(PackageInstallerContext context)
@@ -85,7 +94,7 @@ internal sealed class FileCommandHandler
         string extension = ScriptArgs.Extension(lineParts[3]);
         string sourceDirectory = _context.GetXwaFilename(from);
 
-        foreach (string? name in Directory.EnumerateFiles(sourceDirectory, "*" + extension, SearchOption.TopDirectoryOnly)
+        foreach (string? name in Directory.EnumerateFiles(sourceDirectory, "*" + extension, _anyCase)
                      .Select(Path.GetFileName).ToList())
         {
             if (name is null)
@@ -115,7 +124,7 @@ internal sealed class FileCommandHandler
             return;
         }
 
-        foreach (string? name in Directory.EnumerateFiles(sourceDirectory, "*" + extension, SearchOption.TopDirectoryOnly)
+        foreach (string? name in Directory.EnumerateFiles(sourceDirectory, "*" + extension, _anyCase)
                      .Select(Path.GetFileName).ToList())
         {
             if (name is null)
