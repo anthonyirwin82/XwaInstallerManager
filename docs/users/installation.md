@@ -56,6 +56,12 @@ sudo apt install innoextract
 sudo dnf install innoextract
 ```
 
+**Fedora Atomic / Universal Blue** (the system image is read-only, so use Homebrew where it is available)
+
+```bash
+brew install innoextract
+```
+
 **Arch Linux / Manjaro**
 
 ```bash
