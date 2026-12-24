@@ -465,7 +465,7 @@ Here Windows gets the Windows zip, and Linux/macOS fall back to the generic one.
 |---|---|---|
 | `Version` | yes | Displayed in the **Version** column. |
 | `InstallerFileName` | yes | File name. For a **directory** source URL it is appended to the URL; for a **direct file** URL it is only used for naming. |
-| `InstallerFileSHA256` | no | If set, the **Check hash** button verifies the download. |
+| `InstallerFileSHA256` | no | If set, the download is checked before installing and a mismatch stops the install. There is one hash per version, so leave it empty when platforms download different files. |
 | `Date` | yes | Format `yyyy-MM-dd HH:mm 'UTC'` — e.g. `2026-11-09 00:00 UTC`. |
 | `ChangeLog` | no | URL opened by the **changelog** button. |
 | `Sources` | yes | One or more download locations. |

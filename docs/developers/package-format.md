@@ -43,7 +43,7 @@ is served from disk.
 |---|---|---|
 | `Version` | yes | Shown in the **Version** column. |
 | `InstallerFileName` | yes | File name. Appended to a **directory** source URL; for a **direct file** URL it only names the local download. |
-| `InstallerFileSHA256` | no | Enables the **Check hash** button for the download. |
+| `InstallerFileSHA256` | no | Checked before installing; a mismatch stops the install. Also enables the **Check hash** button. There is one hash per version, so leave it empty when platforms download different files. |
 | `Date` | yes | `yyyy-MM-dd HH:mm 'UTC'`, e.g. `2026-11-09 00:00 UTC`. |
 | `ChangeLog` | no | URL opened by the changelog button. |
 | `Sources` | yes | One or more download locations. |

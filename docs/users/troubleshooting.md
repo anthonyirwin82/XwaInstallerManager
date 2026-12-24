@@ -23,8 +23,8 @@ The exe reports a product version other than `2.02.00`. Update the game, then tr
 
 ## Hash mismatch
 
-The download is corrupt or truncated. Delete the file from the installer-packages folder
-and download it again. If it keeps failing, use the offered browser download link.
+The download does not match the mod list, so the app will not install it. It is usually corrupt
+or truncated. Delete the file from the installer-packages folder and download it again. If it keeps failing, use the offered browser download link.
 
 ## Download fails behind a proxy
 
